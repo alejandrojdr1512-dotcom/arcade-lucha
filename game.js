@@ -23,7 +23,6 @@ document.getElementById('copy-btn').onclick = () => {
   setTimeout(() => (document.getElementById('copy-btn').textContent = 'Copiar'), 1500);
 };
 
-// Cuando un amigo se conecta a ti (tú eres P1 / Host)
 peer.on('connection', (connection) => {
   conn = connection;
   role = 'host';
@@ -31,7 +30,6 @@ peer.on('connection', (connection) => {
   resetGame();
 });
 
-// Cuando tú te conectas a un amigo (tú eres P2 / Guest)
 document.getElementById('connect-btn').onclick = () => {
   const targetId = document.getElementById('peer-id-input').value.trim();
   if (!targetId) return;
@@ -49,10 +47,8 @@ function setupConnection() {
 
   conn.on('data', (data) => {
     if (data.type === 'state' && role === 'guest') {
-      // Guest recibe estado autorizado del Host
       applyState(data.state);
     } else if (data.type === 'input' && role === 'host') {
-      // Host recibe teclas del Guest
       remoteKeys = data.keys;
     } else if (data.type === 'restart') {
       resetGame(false);
@@ -71,7 +67,7 @@ class Fighter {
     this.vx = 0;
     this.vy = 0;
     this.color = color;
-    this.facing = facing; // 1 derecha, -1 izquierda
+    this.facing = facing;
     this.health = 100;
     this.isAttacking = false;
     this.attackCooldown = false;
@@ -98,11 +94,9 @@ class Fighter {
     this.x += this.vx;
     this.y += this.vy;
 
-    // Límites de arena
     if (this.x < 10) this.x = 10;
     if (this.x + this.width > canvas.width - 10) this.x = canvas.width - 10 - this.width;
 
-    // Gravedad y suelo
     if (this.y + this.height < GROUND_Y) {
       this.vy += GRAVITY;
     } else {
@@ -112,16 +106,13 @@ class Fighter {
   }
 
   draw() {
-    // Cuerpo
     ctx.fillStyle = this.color;
     ctx.fillRect(this.x, this.y, this.width, this.height);
 
-    // Ojos / Visor para ver dirección
     ctx.fillStyle = '#fff';
     const eyeX = this.facing === 1 ? this.x + 28 : this.x + 5;
     ctx.fillRect(eyeX, this.y + 15, 12, 8);
 
-    // Puño / Golpe
     if (this.isAttacking) {
       const box = this.getAttackBox();
       ctx.fillStyle = '#facc15';
@@ -133,9 +124,17 @@ class Fighter {
 const p1 = new Fighter({ x: 150, color: '#ef4444', facing: 1 });
 const p2 = new Fighter({ x: 600, color: '#3b82f6', facing: -1 });
 
-// --- CONTROLES ---
+// --- CONTROLES (TECLADO + TÁCTIL) ---
 const keys = {};
 let remoteKeys = {};
+
+function triggerAttack() {
+  if (role === 'local' || role === 'host') {
+    p1.attack();
+  } else if (role === 'guest') {
+    sendInput(true);
+  }
+}
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
@@ -153,6 +152,44 @@ window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (role === 'guest') sendInput(false);
 });
+
+// Enlace de botones táctiles
+function bindTouchButton(id, keyCode, isAttack = false) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+
+  const press = (e) => {
+    e.preventDefault();
+    btn.classList.add('active');
+    if (isAttack) {
+      triggerAttack();
+    } else {
+      keys[keyCode] = true;
+      if (role === 'guest') sendInput(false);
+    }
+  };
+
+  const release = (e) => {
+    e.preventDefault();
+    btn.classList.remove('active');
+    if (!isAttack) {
+      keys[keyCode] = false;
+      if (role === 'guest') sendInput(false);
+    }
+  };
+
+  btn.addEventListener('touchstart', press, { passive: false });
+  btn.addEventListener('touchend', release, { passive: false });
+  btn.addEventListener('touchcancel', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup', release);
+  btn.addEventListener('mouseleave', release);
+}
+
+bindTouchButton('btn-left', 'KeyA');
+bindTouchButton('btn-right', 'KeyD');
+bindTouchButton('btn-jump', 'KeyW');
+bindTouchButton('btn-attack', 'Space', true);
 
 function sendInput(attackPressed) {
   if (!conn || !conn.open) return;
@@ -177,9 +214,9 @@ function checkHit(attacker, defender) {
     box.y + box.height > defender.y;
 
   if (hit) {
-    attacker.isAttacking = false; // Evita doble daño en un mismo golpe
+    attacker.isAttacking = false;
     defender.health = Math.max(0, defender.health - 12);
-    defender.vx = attacker.facing * 8; // Empuje
+    defender.vx = attacker.facing * 8;
     updateHealthUI();
     if (defender.health <= 0) endGame();
   }
@@ -240,18 +277,15 @@ function applyState(s) {
 function loop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Suelo decorativo
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
 
   if (role !== 'guest' && !gameOver) {
-    // Movimiento P1
     p1.vx = 0;
     if (keys['KeyA']) { p1.vx = -5; p1.facing = -1; }
     if (keys['KeyD']) { p1.vx = 5; p1.facing = 1; }
     if (keys['KeyW'] && p1.y + p1.height >= GROUND_Y) p1.vy = -14;
 
-    // Movimiento P2 (Local o Remoto)
     p2.vx = 0;
     if (role === 'local') {
       if (keys['ArrowLeft']) { p2.vx = -5; p2.facing = -1; }
@@ -269,7 +303,6 @@ function loop() {
     checkHit(p1, p2);
     checkHit(p2, p1);
 
-    // Sincronizar con Guest
     if (role === 'host' && conn && conn.open) {
       conn.send({
         type: 'state',
@@ -282,7 +315,6 @@ function loop() {
       });
     }
   } else if (role === 'guest') {
-    // Enviar movimiento continuo del Guest
     sendInput(false);
   }
 

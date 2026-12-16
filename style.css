@@ -3,6 +3,8 @@
   margin: 0;
   padding: 0;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 body {
@@ -12,42 +14,53 @@ body {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  padding: 10px;
+  touch-action: manipulation;
 }
 
 .container {
-  width: 840px;
+  width: 100%;
+  max-width: 840px;
   text-align: center;
 }
 
 h1 {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   letter-spacing: 2px;
   color: #38bdf8;
+  font-size: clamp(1.3rem, 4vw, 2rem);
 }
 
 .lobby {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
 .box {
   background: #1e293b;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-radius: 6px;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13px;
+  flex: 1 1 280px;
 }
 
 input {
   background: #0f172a;
   border: 1px solid #334155;
   color: #fff;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border-radius: 4px;
+  width: 100%;
+  max-width: 180px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button {
@@ -67,20 +80,20 @@ button:hover {
 #status {
   font-size: 13px;
   color: #94a3b8;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 6px;
 }
 
 .bar-wrapper {
   flex: 1;
-  height: 24px;
+  height: 22px;
   background: #334155;
   border: 2px solid #f8fafc;
   border-radius: 4px;
@@ -99,15 +112,15 @@ button:hover {
 #timer {
   background: #1e293b;
   border: 2px solid #f8fafc;
-  padding: 4px 12px;
+  padding: 3px 10px;
   font-weight: bold;
-  font-size: 18px;
+  font-size: 16px;
   border-radius: 4px;
 }
 
 .canvas-wrapper {
   position: relative;
-  display: inline-block;
+  width: 100%;
   border: 3px solid #334155;
   border-radius: 6px;
   overflow: hidden;
@@ -115,6 +128,8 @@ button:hover {
 
 canvas {
   display: block;
+  width: 100%;
+  height: auto;
   background: linear-gradient(to bottom, #1e1b4b, #312e81 75%, #1e293b 75%);
 }
 
@@ -133,10 +148,60 @@ canvas {
   display: none;
 }
 
-.controls-info {
-  margin-top: 10px;
-  font-size: 13px;
-  color: #cbd5e1;
+/* Controles táctiles */
+.mobile-controls {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  padding: 0 6px;
+}
+
+.dpad, .actions {
+  display: flex;
+  gap: 14px;
+}
+
+.touch-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 24px;
+  background: rgba(56, 189, 248, 0.25);
+  color: #f8fafc;
+  border: 2px solid #38bdf8;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.touch-btn:active, .touch-btn.active {
+  background: rgba(56, 189, 248, 0.65);
+  transform: scale(0.95);
+}
+
+.touch-btn.attack {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #ef4444;
+}
+
+.touch-btn.attack:active, .touch-btn.attack.active {
+  background: rgba(239, 68, 68, 0.7);
+}
+
+.controls-info {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #cbd5e1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .controls-info {
+    display: none;
+  }
 }
