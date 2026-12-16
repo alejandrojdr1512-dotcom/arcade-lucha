@@ -37,7 +37,7 @@ const ICE_CONFIG = {
 
 let peer = null;
 let conn = null;
-let role = 'local'; // 'local', 'host' (P1 Ignis), 'guest' (P2 Kage)
+let role = 'local'; // 'local' | 'host' (IGNIS) | 'guest' (KAGE)
 let handshakeInterval = null;
 
 const statusEl = document.getElementById('status');
@@ -231,7 +231,7 @@ function updateAndDrawParticles() {
   }
 }
 
-// --- CLASE LUCHADOR ESTILO ILUSTRACIÓN BRAWLHALLA (NO PIXEL ART) ---
+// --- LUCHADORES ESTILO BRAWLHALLA ---
 class Fighter {
   constructor({ name, archetype, x, facing }) {
     this.name = name;
@@ -316,7 +316,6 @@ class Fighter {
     this.scarfWave += 0.28 + Math.abs(this.vx) * 0.04;
   }
 
-  // Dibuja forma redondeada con contorno grueso estilo cómic/Brawlhalla
   shape(rx, ry, rw, rh, fill, stroke = '#111827', radius = 6, lineWidth = 3) {
     const cx = this.x + this.width / 2;
     const drawX = this.facing === 1 ? cx + rx : cx - rx - rw;
@@ -341,11 +340,10 @@ class Fighter {
   drawIgnis(bob, stride, airOffset) {
     const w1 = Math.sin(this.scarfWave) * 5;
     const w2 = Math.cos(this.scarfWave + 1.1) * 7;
-
-    // Cinta/bufanda roja ondeante detrás
-    ctx.save();
     const cx = this.x + this.width / 2;
     const s = this.facing;
+
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - 10 * s, this.y + 28 + bob);
     ctx.quadraticCurveTo(cx - 28 * s, this.y + 22 + bob + w1, cx - 44 * s, this.y + 30 + bob + w2);
@@ -359,23 +357,18 @@ class Fighter {
     ctx.stroke();
     ctx.restore();
 
-    // Pierna trasera y bota
     this.shape(-14 - stride * 8, 60 + airOffset * 4, 11, 22, '#f8fafc', '#111827', 5, 3);
     this.shape(-16 - stride * 8, 78 + airOffset * 4, 15, 13, '#b91c1c', '#111827', 5, 3);
 
-    // Pierna delantera y bota
     this.shape(3 + stride * 8, 60 - airOffset * 3, 11, 22, '#f8fafc', '#111827', 5, 3);
     this.shape(2 + stride * 8, 78 - airOffset * 3, 15, 13, '#dc2626', '#111827', 5, 3);
 
-    // Torso compacto estilo brawler con cinturón dorado
     this.shape(-15, 36 + bob, 30, 27, '#f8fafc', '#111827', 8, 3);
     this.shape(-15, 55 + bob, 30, 7, '#dc2626', '#111827', 3, 2.5);
     this.shape(-5, 54 + bob, 10, 9, '#facc15', '#111827', 3, 2.5);
 
-    // Cabeza grande expresiva tipo Brawlhalla
     this.shape(-19, 4 + bob, 38, 34, '#fdba74', '#111827', 14, 3.2);
 
-    // Cabello con picos estilizados
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - 20 * s, this.y + 14 + bob);
@@ -394,21 +387,17 @@ class Fighter {
     ctx.stroke();
     ctx.restore();
 
-    // Banda en la frente
     this.shape(-18, 12 + bob, 36, 6, '#ef4444', '#111827', 3, 2.5);
 
-    // Ojos grandes de caricatura y ceja resuelta
     this.shape(4, 20 + bob, 9, 9, '#ffffff', '#111827', 4, 2.5);
     this.shape(7, 22 + bob, 5, 5, '#111827', null, 2.5, 0);
     this.shape(-8, 21 + bob, 7, 7, '#ffffff', '#111827', 3, 2);
     this.shape(-6, 23 + bob, 4, 4, '#111827', null, 2, 0);
 
-    // Brazo y guante ígneo
     if (this.isAttacking) {
       this.shape(10, 34 + bob, 32, 13, '#fdba74', '#111827', 6, 3);
       this.shape(36, 29 + bob, 21, 21, '#facc15', '#111827', 8, 3);
 
-      // Arco de llama estilizado
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(cx + 54 * s, this.y + 20 + bob);
@@ -433,7 +422,6 @@ class Fighter {
     const cx = this.x + this.width / 2;
     const s = this.facing;
 
-    // Bufanda violeta larga con movimiento fluido
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - 10 * s, this.y + 28 + bob);
@@ -448,28 +436,23 @@ class Fighter {
     ctx.stroke();
     ctx.restore();
 
-    // Piernas estilizadas con botas oscuras
     this.shape(-14 - stride * 9, 60 + airOffset * 4, 11, 22, '#1e293b', '#111827', 5, 3);
     this.shape(-16 - stride * 9, 78 + airOffset * 4, 15, 13, '#0f172a', '#111827', 5, 3);
 
     this.shape(3 + stride * 9, 60 - airOffset * 3, 11, 22, '#1e293b', '#111827', 5, 3);
     this.shape(2 + stride * 9, 78 - airOffset * 3, 15, 13, '#1d4ed8', '#111827', 5, 3);
 
-    // Torso con armadura azul cobalto y negro
     this.shape(-15, 36 + bob, 30, 27, '#1e293b', '#111827', 8, 3);
     this.shape(-12, 39 + bob, 24, 12, '#2563eb', '#111827', 5, 2.5);
     this.shape(-15, 55 + bob, 30, 7, '#09090b', '#111827', 3, 2.5);
 
-    // Cabeza grande con capucha y picos laterales
     this.shape(-19, 4 + bob, 38, 34, '#2563eb', '#111827', 14, 3.2);
     this.shape(-25, 4 + bob, 11, 11, '#1d4ed8', '#111827', 5, 2.8);
     this.shape(14, 5 + bob, 10, 10, '#1d4ed8', '#111827', 5, 2.8);
 
-    // Visor cian brillante estilo Brawlhalla
     this.shape(-4, 18 + bob, 22, 10, '#0891b2', '#111827', 5, 2.5);
     this.shape(1, 20 + bob, 15, 5, '#22d3ee', null, 3, 0);
 
-    // Ataque con hoja / medialuna energética cian
     if (this.isAttacking) {
       this.shape(10, 34 + bob, 28, 12, '#1e293b', '#111827', 6, 3);
 
@@ -494,7 +477,6 @@ class Fighter {
   }
 
   draw() {
-    // Sombra ovalada bajo el luchador
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(this.x + this.width / 2, GROUND_Y + 1, this.width * 0.52, 6, 0, 0, Math.PI * 2);
@@ -514,12 +496,10 @@ class Fighter {
       this.drawKage(bob, stride, airOffset);
     }
 
-    // Destello blanco al recibir daño
     if (this.hurtFlash > 0 && this.hurtFlash % 2 === 0) {
       this.shape(-18, 4, 36, 86, 'rgba(255, 255, 255, 0.55)', null, 10, 0);
     }
 
-    // Etiqueta con nombre arriba
     ctx.save();
     ctx.font = 'bold 12px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
@@ -535,7 +515,7 @@ class Fighter {
 const p1 = new Fighter({ name: 'IGNIS', archetype: 'ignis', x: 150, facing: 1 });
 const p2 = new Fighter({ name: 'KAGE', archetype: 'kage', x: 600, facing: -1 });
 
-// --- CONTROLES (TECLADO + TÁCTIL) ---
+// --- CONTROLES INDEPENDIENTES POR JUGADOR ---
 const keys = {};
 
 function getControlledFighter() {
@@ -713,13 +693,20 @@ function resetGame(notifyPeer = true) {
 
 document.getElementById('restart-btn').onclick = () => resetGame(true);
 
-function applyFighterMovement(fighter, useArrowKeys) {
+// Controla EXCLUSIVAMENTE un luchador según el modo de entrada indicado
+function moveSingleFighter(fighter, { allowWasdAndTouch, allowArrows }) {
   if (fighter.knockbackTimer > 0) return;
 
   fighter.vx = 0;
-  const left = keys.touchLeft || keys['KeyA'] || (useArrowKeys && keys['ArrowLeft']);
-  const right = keys.touchRight || keys['KeyD'] || (useArrowKeys && keys['ArrowRight']);
-  const jump = keys.touchJump || keys['KeyW'] || (useArrowKeys && keys['ArrowUp']);
+  const left =
+    (allowWasdAndTouch && (keys.touchLeft || keys['KeyA'])) ||
+    (allowArrows && keys['ArrowLeft']);
+  const right =
+    (allowWasdAndTouch && (keys.touchRight || keys['KeyD'])) ||
+    (allowArrows && keys['ArrowRight']);
+  const jump =
+    (allowWasdAndTouch && (keys.touchJump || keys['KeyW'])) ||
+    (allowArrows && keys['ArrowUp']);
 
   if (left) {
     fighter.vx = -5.5;
@@ -739,7 +726,6 @@ function drawArenaFloor() {
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
 
-  // Plataforma estilizada con borde brillante y base sólida
   ctx.beginPath();
   ctx.roundRect(24, GROUND_Y, canvas.width - 48, 28, 8);
   ctx.fillStyle = '#1e293b';
@@ -771,14 +757,16 @@ function loop(now = 0) {
 
   if (!gameOver) {
     if (role === 'local') {
-      applyFighterMovement(p1, false);
-      applyFighterMovement(p2, true);
+      // En local: P1 solo con WASD/táctil, P2 solo con Flechas
+      moveSingleFighter(p1, { allowWasdAndTouch: true, allowArrows: false });
+      moveSingleFighter(p2, { allowWasdAndTouch: false, allowArrows: true });
       p1.update();
       p2.update();
       checkAttackHit(p1, p2);
       checkAttackHit(p2, p1);
     } else if (role === 'host') {
-      applyFighterMovement(p1, false);
+      // Host mueve solo a P1 (IGNIS); P2 (KAGE) viene por red
+      moveSingleFighter(p1, { allowWasdAndTouch: true, allowArrows: true });
       p1.update();
       p2.animCycle += 0.2;
       p2.scarfWave += 0.25;
@@ -792,7 +780,8 @@ function loop(now = 0) {
         sendSync(false);
       }
     } else if (role === 'guest') {
-      applyFighterMovement(p2, true);
+      // Guest mueve solo a P2 (KAGE); P1 (IGNIS) viene por red
+      moveSingleFighter(p2, { allowWasdAndTouch: true, allowArrows: true });
       p2.update();
       p1.animCycle += 0.2;
       p1.scarfWave += 0.25;
