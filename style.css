@@ -1,0 +1,142 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+  background: #0f172a;
+  color: #f8fafc;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+.container {
+  width: 840px;
+  text-align: center;
+}
+
+h1 {
+  margin-bottom: 12px;
+  letter-spacing: 2px;
+  color: #38bdf8;
+}
+
+.lobby {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.box {
+  background: #1e293b;
+  padding: 8px 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+input {
+  background: #0f172a;
+  border: 1px solid #334155;
+  color: #fff;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+
+button {
+  background: #38bdf8;
+  color: #0f172a;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #7dd3fc;
+}
+
+#status {
+  font-size: 13px;
+  color: #94a3b8;
+  margin-bottom: 10px;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.bar-wrapper {
+  flex: 1;
+  height: 24px;
+  background: #334155;
+  border: 2px solid #f8fafc;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.health-bar {
+  height: 100%;
+  width: 100%;
+  transition: width 0.15s ease;
+}
+
+.p1 { background: #ef4444; }
+.p2 { background: #3b82f6; float: right; }
+
+#timer {
+  background: #1e293b;
+  border: 2px solid #f8fafc;
+  padding: 4px 12px;
+  font-weight: bold;
+  font-size: 18px;
+  border-radius: 4px;
+}
+
+.canvas-wrapper {
+  position: relative;
+  display: inline-block;
+  border: 3px solid #334155;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+  background: linear-gradient(to bottom, #1e1b4b, #312e81 75%, #1e293b 75%);
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.85);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+}
+
+#overlay.hidden {
+  display: none;
+}
+
+.controls-info {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+}

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arcade Arena - Lucha 1v1</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>⚔️ ARENA 1v1</h1>
+
+    <div class="lobby">
+      <div class="box">
+        <span>Tu ID de Sala:</span>
+        <strong id="my-id">Generando...</strong>
+        <button id="copy-btn">Copiar</button>
+      </div>
+      <div class="box">
+        <input type="text" id="peer-id-input" placeholder="Pega el ID de tu amigo" />
+        <button id="connect-btn">Unirse</button>
+      </div>
+    </div>
+
+    <p id="status">Modo local (2 jugadores en mismo teclado) o conecta con un amigo arriba.</p>
+
+    <div class="hud">
+      <div class="bar-wrapper">
+        <div id="p1-health" class="health-bar p1"></div>
+      </div>
+      <div id="timer">60</div>
+      <div class="bar-wrapper">
+        <div id="p2-health" class="health-bar p2"></div>
+      </div>
+    </div>
+
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" width="800" height="400"></canvas>
+      <div id="overlay" class="hidden">
+        <h2 id="winner-text"></h2>
+        <button id="restart-btn">Revancha</button>
+      </div>
+    </div>
+
+    <div class="controls-info">
+      <div><strong>Online:</strong> A / D moverse · W saltar · Espacio golpear</div>
+      <div><strong>Local (sin red):</strong> P1 (A, D, W, Espacio) · P2 (Flechas + Enter)</div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
