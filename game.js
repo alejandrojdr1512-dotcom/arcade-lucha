@@ -2,9 +2,9 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
-const GRAVITY = 0.7;
-const GROUND_Y = 300;
-const DAMAGE_PER_HIT = 12;
+const GRAVITY = 0.72;
+const GROUND_Y = 305;
+const DAMAGE_PER_HIT = 11;
 const FIXED_ROOM_ID = '123';
 
 let gameOver = false;
@@ -12,6 +12,8 @@ let timer = 60;
 let timerInterval;
 let lastSyncTime = 0;
 let rxCount = 0;
+let hitstopFrames = 0;
+let particles = [];
 
 // --- MULTIJUGADOR P2P (PeerJS con ID fijo '123' para pruebas) ---
 const ICE_CONFIG = {
@@ -172,7 +174,10 @@ function setupConnection() {
       }
     } else if (data.type === 'knockback' && role === 'guest') {
       p2.vx = data.vx;
-      p2.knockbackTimer = 8;
+      p2.vy = data.vy || -4;
+      p2.knockbackTimer = 10;
+      p2.hurtFlash = 10;
+      spawnHitParticles(p2.x + p2.width / 2, p2.y + 40, '#22d3ee');
     } else if (data.type === 'timer' && role === 'guest') {
       timer = data.timer;
       document.getElementById('timer').textContent = timer;
@@ -185,213 +190,47 @@ function setupConnection() {
   });
 }
 
-// --- MOTOR DE SPRITES PIXEL ART (Matriz 12x16 escalada x6 = 72x96px) ---
-// Paletas por personaje
-const PALETTES = {
-  ignis: {
-    '.': null,
-    'O': '#18181b', // Contorno oscuro
-    'S': '#fdba74', // Piel
-    'H': '#27272a', // Cabello puntiagudo
-    'B': '#ef4444', // Cinta roja
-    'G': '#f8fafc', // Gi blanco
-    'R': '#b91c1c', // Detalle carmesí / cinturón
-    'Y': '#facc15', // Guantes / aura dorada
-    'E': '#ffffff', // Ojos
-  },
-  kage: {
-    '.': null,
-    'O': '#09090b', // Contorno negro
-    'N': '#1e293b', // Traje ninja oscuro
-    'B': '#2563eb', // Capucha / armadura azul
-    'C': '#22d3ee', // Visor neón cian / filo katana
-    'S': '#e2e8f0', // Metal / empuñadura
-    'P': '#7c3aed', // Bufanda violeta
-    'E': '#38bdf8', // Brillo visor
-  },
-};
+// --- PARTÍCULAS DE IMPACTO ---
+function spawnHitParticles(x, y, color) {
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.4;
+    const speed = 2.5 + Math.random() * 4;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.5,
+      size: 6,
+      life: 16,
+      color,
+    });
+  }
+}
 
-// Matrices 12x16 mirando a la derecha
-const SPRITES = {
-  ignis: {
-    idle: [
-      '....HHHH....',
-      '...HHHHHH...',
-      '..BBBBBBBB..',
-      '..SSSSSSSS..',
-      '..SSOEOESS..',
-      '...SSSSSS...',
-      '..GGGGGGGG..',
-      '.YGGGGGGGGY.',
-      '.YGRRRRRRGY.',
-      '..GGGGGGGG..',
-      '..GGGGGGGG..',
-      '...GG..GG...',
-      '...GG..GG...',
-      '...SS..SS...',
-      '..RRR..RRR..',
-      '............',
-    ],
-    walk1: [
-      '....HHHH....',
-      '...HHHHHH...',
-      '..BBBBBBBB..',
-      '..SSSSSSSS..',
-      '..SSOEOESS..',
-      '...SSSSSS...',
-      '..GGGGGGGG..',
-      '.YGGGGGGGGY.',
-      '..GRRRRRRG..',
-      '..GGGGGGGG..',
-      '..GGGGGGGG..',
-      '..GG....GG..',
-      '.GG......GG.',
-      '.SS......SS.',
-      'RRR......RRR',
-      '............',
-    ],
-    walk2: [
-      '....HHHH....',
-      '...HHHHHH...',
-      '..BBBBBBBB..',
-      '..SSSSSSSS..',
-      '..SSOEOESS..',
-      '...SSSSSS...',
-      '..GGGGGGGG..',
-      '..GGGGGGGG..',
-      '.YGRRRRRRGY.',
-      '..GGGGGGGG..',
-      '..GGGGGGGG..',
-      '....GGGG....',
-      '...GG..GG...',
-      '...SS..SS...',
-      '..RRR..RRR..',
-      '............',
-    ],
-    attack: [
-      '....HHHH....',
-      '...HHHHHH...',
-      '..BBBBBBBB..',
-      '..SSSSSSSS..',
-      '..SSOEOESS..',
-      '...SSSSSS...',
-      '.GGGGGGGG...',
-      'YGGGGGGGGYYY',
-      '.GRRRRRRGYYY',
-      '.GGGGGGGG...',
-      '..GGGGGGG...',
-      '..GG...GG...',
-      '.GG.....GG..',
-      '.SS.....SS..',
-      'RRR.....RRR.',
-      '............',
-    ],
-  },
-  kage: {
-    idle: [
-      '....BBBB....',
-      '...BBBBBB...',
-      '..BBBBBBBB..',
-      '..BOCCCCOB..',
-      '..BCCCCCCB..',
-      '...PPPPPP...',
-      '..PPPPPPPP..',
-      '.SNNNNNNNNS.',
-      '.SNBBBBBBNS.',
-      '..NNNNNNNN..',
-      '..NNNNNNNN..',
-      '...NN..NN...',
-      '...NN..NN...',
-      '...BB..BB...',
-      '..OO....OO..',
-      '............',
-    ],
-    walk1: [
-      '....BBBB....',
-      '...BBBBBB...',
-      '..BBBBBBBB..',
-      '..BOCCCCOB..',
-      '..BCCCCCCB..',
-      '...PPPPPP...',
-      '..PPPPPPPP..',
-      '.SNNNNNNNNS.',
-      '..NBBBBBBNS.',
-      '..NNNNNNNN..',
-      '..NNNNNNNN..',
-      '..NN....NN..',
-      '.NN......NN.',
-      '.BB......BB.',
-      'OO........OO',
-      '............',
-    ],
-    walk2: [
-      '....BBBB....',
-      '...BBBBBB...',
-      '..BBBBBBBB..',
-      '..BOCCCCOB..',
-      '..BCCCCCCB..',
-      '...PPPPPP...',
-      '..PPPPPPPP..',
-      '..NNNNNNNN..',
-      '.SNNNNNNNNS.',
-      '..NNNNNNNN..',
-      '..NNNNNNNN..',
-      '....NNNN....',
-      '...NN..NN...',
-      '...BB..BB...',
-      '..OO....OO..',
-      '............',
-    ],
-    attack: [
-      '....BBBB....',
-      '...BBBBBB...',
-      '..BBBBBBBB..',
-      '..BOCCCCOB..',
-      '..BCCCCCCB..',
-      '...PPPPPP...',
-      '.PPPPPPPP...',
-      'SNNNNNNNNCCC',
-      '.NBBBBBBNSCC',
-      '.NNNNNNNN...',
-      '..NNNNNNN...',
-      '..NN...NN...',
-      '.NN.....NN..',
-      '.BB.....BB..',
-      'OO.......OO.',
-      '............',
-    ],
-  },
-};
-
-function drawPixelMatrix(matrix, palette, x, y, pixelSize, facing) {
-  const cols = matrix[0].length;
-  for (let row = 0; row < matrix.length; row++) {
-    const line = matrix[row];
-    for (let col = 0; col < cols; col++) {
-      const ch = line[col];
-      const color = palette[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      const drawCol = facing === 1 ? col : cols - 1 - col;
-      ctx.fillRect(
-        Math.round(x + drawCol * pixelSize),
-        Math.round(y + row * pixelSize),
-        pixelSize,
-        pixelSize
-      );
+function updateAndDrawParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.vy += 0.25;
+    pt.life--;
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    if (pt.life <= 0) {
+      particles.splice(i, 1);
     }
   }
 }
 
-// --- CLASE LUCHADOR ---
+// --- CLASE LUCHADOR ESTILO BRAWLHALLA ---
 class Fighter {
-  constructor({ name, spriteKey, x, facing }) {
+  constructor({ name, archetype, x, facing }) {
     this.name = name;
-    this.spriteKey = spriteKey;
+    this.archetype = archetype; // 'ignis' | 'kage'
     this.startX = x;
     this.x = x;
-    this.width = 48;  // Hitbox corporal
-    this.height = 96; // 16 filas * 6px
+    this.width = 46;
+    this.height = 92;
     this.y = GROUND_Y - this.height;
     this.vx = 0;
     this.vy = 0;
@@ -401,9 +240,9 @@ class Fighter {
     this.isAttacking = false;
     this.canDealDamage = false;
     this.attackCooldown = false;
-    this.animFrame = 0;
-    this.animTick = 0;
+    this.animCycle = 0;
     this.hurtFlash = 0;
+    this.scarfWave = 0;
   }
 
   getBodyBox() {
@@ -416,11 +255,12 @@ class Fighter {
   }
 
   getAttackBox() {
+    const reach = this.archetype === 'kage' ? 68 : 60;
     return {
-      x: this.facing === 1 ? this.x + this.width - 4 : this.x - 58,
-      y: this.y + 24,
-      width: 62,
-      height: 30,
+      x: this.facing === 1 ? this.x + this.width - 2 : this.x - reach + 2,
+      y: this.y + 22,
+      width: reach,
+      height: 36,
     };
   }
 
@@ -432,10 +272,10 @@ class Fighter {
     setTimeout(() => {
       this.isAttacking = false;
       this.canDealDamage = false;
-    }, 180);
+    }, 170);
     setTimeout(() => {
       this.attackCooldown = false;
-    }, 380);
+    }, 360);
     return true;
   }
 
@@ -443,7 +283,7 @@ class Fighter {
     this.isAttacking = true;
     setTimeout(() => {
       this.isAttacking = false;
-    }, 180);
+    }, 170);
   }
 
   update() {
@@ -463,59 +303,130 @@ class Fighter {
       this.y = GROUND_Y - this.height;
     }
 
-    // Avanzar ciclo de animación
-    this.animTick++;
-    if (this.animTick >= 8) {
-      this.animTick = 0;
-      this.animFrame = (this.animFrame + 1) % 2;
+    this.animCycle += 0.22;
+    this.scarfWave += 0.28 + Math.abs(this.vx) * 0.04;
+  }
+
+  px(rx, ry, rw, rh, color) {
+    // Dibuja rectángulos alineados a píxel con inversión horizontal según facing
+    ctx.fillStyle = color;
+    const cx = this.x + this.width / 2;
+    const drawX =
+      this.facing === 1
+        ? cx + rx
+        : cx - rx - rw;
+    ctx.fillRect(Math.round(drawX), Math.round(this.y + ry), Math.round(rw), Math.round(rh));
+  }
+
+  drawIgnis(bob, stride, airOffset) {
+    // Bufanda/cinta carmesí ondeante detrás
+    const wave1 = Math.sin(this.scarfWave) * 5;
+    const wave2 = Math.cos(this.scarfWave + 1) * 6;
+    this.px(-24, 22 + bob + wave1 * 0.4, 14, 6, '#dc2626');
+    this.px(-34, 25 + bob + wave2 * 0.6, 12, 5, '#ef4444');
+
+    // Pierna trasera y delantera (estilo brawlhalla alargado y expresivo)
+    this.px(-12 - stride * 8, 58 + airOffset * 4, 10, 26, '#f8fafc');
+    this.px(-13 - stride * 8, 82 + airOffset * 4, 12, 8, '#991b1b');
+
+    this.px(2 + stride * 8, 58 - airOffset * 3, 10, 26, '#f8fafc');
+    this.px(1 + stride * 8, 82 - airOffset * 3, 12, 8, '#b91c1c');
+
+    // Torso con gi blanco y fajín rojo/dorado
+    this.px(-13, 34 + bob, 26, 26, '#f8fafc');
+    this.px(-13, 52 + bob, 26, 6, '#dc2626');
+    this.px(-4, 52 + bob, 8, 6, '#facc15');
+
+    // Cabeza grande estilizada tipo Brawlhalla
+    this.px(-15, 6 + bob, 30, 28, '#fdba74');
+    // Banda en la frente
+    this.px(-16, 12 + bob, 32, 6, '#ef4444');
+    // Cabello puntiagudo oscuro
+    this.px(-16, 0 + bob, 32, 12, '#18181b');
+    this.px(-20, 4 + bob, 8, 8, '#27272a');
+    this.px(12, 3 + bob, 8, 8, '#27272a');
+    // Ojos expresivos
+    this.px(4, 19 + bob, 8, 6, '#18181b');
+    this.px(6, 20 + bob, 4, 3, '#ffffff');
+    this.px(-8, 19 + bob, 5, 5, '#18181b');
+
+    // Brazo y guante dorado (se estira al golpear)
+    if (this.isAttacking) {
+      this.px(10, 32 + bob, 34, 12, '#fdba74');
+      this.px(38, 28 + bob, 18, 18, '#facc15');
+      // Ráfaga de fuego en el puño
+      this.px(44, 24 + bob, 22, 24, 'rgba(249, 115, 22, 0.85)');
+      this.px(52, 28 + bob, 16, 16, '#fef08a');
+    } else {
+      this.px(6, 38 + bob - stride * 4, 14, 10, '#fdba74');
+      this.px(16, 36 + bob - stride * 4, 12, 12, '#facc15');
+    }
+  }
+
+  drawKage(bob, stride, airOffset) {
+    // Bufanda violeta larga tipo ninja de brawlhalla
+    const w1 = Math.sin(this.scarfWave) * 6;
+    const w2 = Math.cos(this.scarfWave + 1.2) * 8;
+    this.px(-28, 20 + bob + w1 * 0.5, 16, 7, '#7c3aed');
+    this.px(-42, 23 + bob + w2 * 0.7, 16, 6, '#6d28d9');
+
+    // Piernas estilizadas
+    this.px(-12 - stride * 9, 58 + airOffset * 4, 10, 26, '#1e293b');
+    this.px(-13 - stride * 9, 82 + airOffset * 4, 12, 8, '#09090b');
+
+    this.px(2 + stride * 9, 58 - airOffset * 3, 10, 26, '#1e293b');
+    this.px(1 + stride * 9, 82 - airOffset * 3, 12, 8, '#09090b');
+
+    // Torso con armadura oscura y acento azul cobalto
+    this.px(-13, 34 + bob, 26, 26, '#1e293b');
+    this.px(-10, 38 + bob, 20, 10, '#2563eb');
+    this.px(-13, 53 + bob, 26, 5, '#09090b');
+
+    // Cabeza con capucha y visor cian brillante
+    this.px(-15, 6 + bob, 30, 28, '#1d4ed8');
+    this.px(-18, 2 + bob, 10, 10, '#2563eb');
+    this.px(8, 3 + bob, 8, 8, '#2563eb');
+    // Visor iluminado
+    this.px(-4, 17 + bob, 19, 8, '#0891b2');
+    this.px(1, 19 + bob, 13, 4, '#22d3ee');
+
+    // Brazo y tajo de hoja energética
+    if (this.isAttacking) {
+      this.px(10, 32 + bob, 26, 10, '#1e293b');
+      // Hoja / arco de energía cian
+      this.px(32, 18 + bob, 8, 36, '#e2e8f0');
+      this.px(38, 12 + bob, 24, 48, 'rgba(34, 211, 238, 0.75)');
+      this.px(46, 20 + bob, 14, 32, '#ecfeff');
+    } else {
+      this.px(6, 38 + bob + stride * 3, 14, 9, '#1e293b');
+      this.px(16, 34 + bob + stride * 3, 6, 16, '#94a3b8');
     }
   }
 
   draw() {
-    // Sombra pixelada en el suelo
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fillRect(Math.round(this.x + 4), GROUND_Y - 3, this.width - 8, 6);
+    // Sombra bajo los pies
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.fillRect(Math.round(this.x + 3), GROUND_Y - 2, this.width - 6, 6);
 
-    // Selección de pose según estado
-    const set = SPRITES[this.spriteKey];
-    let pose = set.idle;
-    if (this.isAttacking) {
-      pose = set.attack;
-    } else if (this.y + this.height < GROUND_Y) {
-      pose = set.walk1; // Pose dinámica en el aire
-    } else if (Math.abs(this.vx) > 0.5) {
-      pose = this.animFrame === 0 ? set.walk1 : set.walk2;
+    const isMoving = Math.abs(this.vx) > 0.6;
+    const isAir = this.y + this.height < GROUND_Y;
+    const bob = !isMoving && !isAir ? Math.round(Math.sin(this.animCycle) * 2.5) : 0;
+    const stride = isMoving && !isAir ? Math.sin(this.animCycle * 1.4) : 0;
+    const airOffset = isAir ? Math.sign(this.vy || -1) : 0;
+
+    if (this.archetype === 'ignis') {
+      this.drawIgnis(bob, stride, airOffset);
+    } else {
+      this.drawKage(bob, stride, airOffset);
     }
 
-    // Centramos el sprite de 72px (12*6) sobre la hitbox de 48px
-    const spriteX = this.x - 12;
-    const bobY = !this.isAttacking && Math.abs(this.vx) < 0.5 && this.animFrame === 1 ? 2 : 0;
-    drawPixelMatrix(pose, PALETTES[this.spriteKey], spriteX, this.y + bobY, 6, this.facing);
-
-    // Destello blanco breve al recibir golpe
+    // Flash blanco al recibir impacto
     if (this.hurtFlash > 0 && this.hurtFlash % 2 === 0) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.fillRect(this.x, this.y, this.width, this.height);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(this.x - 4, this.y, this.width + 8, this.height);
     }
 
-    // Efecto pixel art del golpe (ráfaga de fuego para Ignis / corte neón para Kage)
-    if (this.isAttacking) {
-      const box = this.getAttackBox();
-      if (this.spriteKey === 'ignis') {
-        ctx.fillStyle = '#f97316';
-        ctx.fillRect(box.x, box.y + 4, box.width - 8, box.height - 8);
-        ctx.fillStyle = '#facc15';
-        const tipX = this.facing === 1 ? box.x + 12 : box.x;
-        ctx.fillRect(tipX, box.y + 8, box.width - 12, box.height - 16);
-      } else {
-        ctx.fillStyle = '#22d3ee';
-        ctx.fillRect(box.x, box.y + 10, box.width, 8);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(box.x + 6, box.y + 12, box.width - 12, 4);
-      }
-    }
-
-    // Etiqueta del personaje arriba
+    // Nombre sobre el luchador
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
@@ -523,8 +434,8 @@ class Fighter {
   }
 }
 
-const p1 = new Fighter({ name: 'IGNIS', spriteKey: 'ignis', x: 150, facing: 1 });
-const p2 = new Fighter({ name: 'KAGE', spriteKey: 'kage', x: 600, facing: -1 });
+const p1 = new Fighter({ name: 'IGNIS', archetype: 'ignis', x: 150, facing: 1 });
+const p2 = new Fighter({ name: 'KAGE', archetype: 'kage', x: 600, facing: -1 });
 
 // --- CONTROLES (TECLADO + TÁCTIL) ---
 const keys = {};
@@ -618,20 +529,30 @@ function boxesOverlap(a, b) {
   );
 }
 
+// Knockback escalado estilo Brawlhalla (más empuje cuando el rival tiene poca vida)
 function checkAttackHit(attacker, defender) {
   if (!attacker.canDealDamage || gameOver) return;
   if (boxesOverlap(attacker.getAttackBox(), defender.getBodyBox())) {
     attacker.canDealDamage = false;
-    const kb = attacker.facing * 9;
     defender.health = Math.max(0, defender.health - DAMAGE_PER_HIT);
-    defender.vx = kb;
-    defender.knockbackTimer = 8;
-    defender.hurtFlash = 8;
+
+    const missingRatio = (100 - defender.health) / 100;
+    const kbVx = attacker.facing * (7 + missingRatio * 10);
+    const kbVy = -(3 + missingRatio * 5);
+
+    defender.vx = kbVx;
+    defender.vy = kbVy;
+    defender.knockbackTimer = 10;
+    defender.hurtFlash = 10;
+    hitstopFrames = 3;
+
+    const sparkColor = attacker.archetype === 'ignis' ? '#f97316' : '#22d3ee';
+    spawnHitParticles(defender.x + defender.width / 2, defender.y + 38, sparkColor);
     updateHealthUI();
 
     if (role === 'host' && conn && conn.open) {
       if (defender === p2) {
-        conn.send({ type: 'knockback', vx: kb });
+        conn.send({ type: 'knockback', vx: kbVx, vy: kbVy });
       }
       sendSync(false);
     }
@@ -666,6 +587,8 @@ function endGame() {
 function resetGame(notifyPeer = true) {
   gameOver = false;
   timer = 60;
+  particles = [];
+  hitstopFrames = 0;
   document.getElementById('timer').textContent = timer;
   document.getElementById('overlay').classList.add('hidden');
 
@@ -702,30 +625,32 @@ function applyFighterMovement(fighter, useArrowKeys) {
   const jump = keys.touchJump || keys['KeyW'] || (useArrowKeys && keys['ArrowUp']);
 
   if (left) {
-    fighter.vx = -5;
+    fighter.vx = -5.5;
     fighter.facing = -1;
   }
   if (right) {
-    fighter.vx = 5;
+    fighter.vx = 5.5;
     fighter.facing = 1;
   }
   if (jump && fighter.y + fighter.height >= GROUND_Y) {
-    fighter.vy = -14;
+    fighter.vy = -14.5;
   }
 }
 
 function drawArenaFloor() {
-  // Suelo pixelado con bloques estilo dojo nocturno
+  // Plataforma flotante tipo arena Brawlhalla
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
 
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(0, GROUND_Y, canvas.width, 6);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(24, GROUND_Y, canvas.width - 48, 5);
 
   ctx.fillStyle = '#1e293b';
-  for (let x = 0; x < canvas.width; x += 32) {
-    ctx.fillRect(x + 2, GROUND_Y + 10, 28, 12);
-    ctx.fillRect(x + 14, GROUND_Y + 26, 28, 12);
+  ctx.fillRect(24, GROUND_Y + 5, canvas.width - 48, 22);
+
+  ctx.fillStyle = '#020617';
+  for (let x = 36; x < canvas.width - 48; x += 40) {
+    ctx.fillRect(x, GROUND_Y + 10, 20, 10);
   }
 }
 
@@ -733,6 +658,15 @@ function drawArenaFloor() {
 function loop(now = 0) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawArenaFloor();
+
+  if (hitstopFrames > 0) {
+    hitstopFrames--;
+    p1.draw();
+    p2.draw();
+    updateAndDrawParticles();
+    requestAnimationFrame(loop);
+    return;
+  }
 
   if (!gameOver) {
     if (role === 'local') {
@@ -745,10 +679,9 @@ function loop(now = 0) {
     } else if (role === 'host') {
       applyFighterMovement(p1, false);
       p1.update();
-      // Actualizar ciclo de animación de P2 según movimiento recibido
-      p2.animTick++;
-      if (p2.animTick >= 8) { p2.animTick = 0; p2.animFrame = (p2.animFrame + 1) % 2; }
-      p2.vx *= 0.6;
+      p2.animCycle += 0.2;
+      p2.scarfWave += 0.25;
+      p2.vx *= 0.55;
 
       checkAttackHit(p1, p2);
       checkAttackHit(p2, p1);
@@ -760,9 +693,9 @@ function loop(now = 0) {
     } else if (role === 'guest') {
       applyFighterMovement(p2, true);
       p2.update();
-      p1.animTick++;
-      if (p1.animTick >= 8) { p1.animTick = 0; p1.animFrame = (p1.animFrame + 1) % 2; }
-      p1.vx *= 0.6;
+      p1.animCycle += 0.2;
+      p1.scarfWave += 0.25;
+      p1.vx *= 0.55;
 
       if (now - lastSyncTime >= 40) {
         lastSyncTime = now;
@@ -773,6 +706,7 @@ function loop(now = 0) {
 
   p1.draw();
   p2.draw();
+  updateAndDrawParticles();
   requestAnimationFrame(loop);
 }
 
