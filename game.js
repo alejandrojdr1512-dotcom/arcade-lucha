@@ -1,6 +1,6 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-ctx.imageSmoothingEnabled = false;
+ctx.imageSmoothingEnabled = true;
 
 const GRAVITY = 0.72;
 const GROUND_Y = 305;
@@ -177,7 +177,7 @@ function setupConnection() {
       p2.vy = data.vy || -4;
       p2.knockbackTimer = 10;
       p2.hurtFlash = 10;
-      spawnHitParticles(p2.x + p2.width / 2, p2.y + 40, '#22d3ee');
+      spawnHitParticles(p2.x + p2.width / 2, p2.y + 42, '#22d3ee');
     } else if (data.type === 'timer' && role === 'guest') {
       timer = data.timer;
       document.getElementById('timer').textContent = timer;
@@ -190,17 +190,17 @@ function setupConnection() {
   });
 }
 
-// --- PARTÍCULAS DE IMPACTO ---
+// --- PARTÍCULAS SUAVES DE IMPACTO ---
 function spawnHitParticles(x, y, color) {
-  for (let i = 0; i < 10; i++) {
-    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.4;
-    const speed = 2.5 + Math.random() * 4;
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.35;
+    const speed = 2.5 + Math.random() * 4.5;
     particles.push({
       x,
       y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 1.5,
-      size: 6,
+      radius: 4 + Math.random() * 3,
       life: 16,
       color,
     });
@@ -214,23 +214,32 @@ function updateAndDrawParticles() {
     pt.y += pt.vy;
     pt.vy += 0.25;
     pt.life--;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
     ctx.fillStyle = pt.color;
-    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0f172a';
+    ctx.stroke();
+    ctx.restore();
+
     if (pt.life <= 0) {
       particles.splice(i, 1);
     }
   }
 }
 
-// --- CLASE LUCHADOR ESTILO BRAWLHALLA ---
+// --- CLASE LUCHADOR ESTILO ILUSTRACIÓN BRAWLHALLA (NO PIXEL ART) ---
 class Fighter {
   constructor({ name, archetype, x, facing }) {
     this.name = name;
     this.archetype = archetype; // 'ignis' | 'kage'
     this.startX = x;
     this.x = x;
-    this.width = 46;
-    this.height = 92;
+    this.width = 48;
+    this.height = 94;
     this.y = GROUND_Y - this.height;
     this.vx = 0;
     this.vy = 0;
@@ -255,12 +264,12 @@ class Fighter {
   }
 
   getAttackBox() {
-    const reach = this.archetype === 'kage' ? 68 : 60;
+    const reach = this.archetype === 'kage' ? 74 : 64;
     return {
       x: this.facing === 1 ? this.x + this.width - 2 : this.x - reach + 2,
-      y: this.y + 22,
+      y: this.y + 20,
       width: reach,
-      height: 36,
+      height: 40,
     };
   }
 
@@ -272,7 +281,7 @@ class Fighter {
     setTimeout(() => {
       this.isAttacking = false;
       this.canDealDamage = false;
-    }, 170);
+    }, 175);
     setTimeout(() => {
       this.attackCooldown = false;
     }, 360);
@@ -283,7 +292,7 @@ class Fighter {
     this.isAttacking = true;
     setTimeout(() => {
       this.isAttacking = false;
-    }, 170);
+    }, 175);
   }
 
   update() {
@@ -307,110 +316,195 @@ class Fighter {
     this.scarfWave += 0.28 + Math.abs(this.vx) * 0.04;
   }
 
-  px(rx, ry, rw, rh, color) {
-    // Dibuja rectángulos alineados a píxel con inversión horizontal según facing
-    ctx.fillStyle = color;
+  // Dibuja forma redondeada con contorno grueso estilo cómic/Brawlhalla
+  shape(rx, ry, rw, rh, fill, stroke = '#111827', radius = 6, lineWidth = 3) {
     const cx = this.x + this.width / 2;
-    const drawX =
-      this.facing === 1
-        ? cx + rx
-        : cx - rx - rw;
-    ctx.fillRect(Math.round(drawX), Math.round(this.y + ry), Math.round(rw), Math.round(rh));
+    const drawX = this.facing === 1 ? cx + rx : cx - rx - rw;
+    const drawY = this.y + ry;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(drawX, drawY, rw, rh, Math.min(radius, rw / 2, rh / 2));
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke && lineWidth > 0) {
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = stroke;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawIgnis(bob, stride, airOffset) {
-    // Bufanda/cinta carmesí ondeante detrás
-    const wave1 = Math.sin(this.scarfWave) * 5;
-    const wave2 = Math.cos(this.scarfWave + 1) * 6;
-    this.px(-24, 22 + bob + wave1 * 0.4, 14, 6, '#dc2626');
-    this.px(-34, 25 + bob + wave2 * 0.6, 12, 5, '#ef4444');
+    const w1 = Math.sin(this.scarfWave) * 5;
+    const w2 = Math.cos(this.scarfWave + 1.1) * 7;
 
-    // Pierna trasera y delantera (estilo brawlhalla alargado y expresivo)
-    this.px(-12 - stride * 8, 58 + airOffset * 4, 10, 26, '#f8fafc');
-    this.px(-13 - stride * 8, 82 + airOffset * 4, 12, 8, '#991b1b');
+    // Cinta/bufanda roja ondeante detrás
+    ctx.save();
+    const cx = this.x + this.width / 2;
+    const s = this.facing;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10 * s, this.y + 28 + bob);
+    ctx.quadraticCurveTo(cx - 28 * s, this.y + 22 + bob + w1, cx - 44 * s, this.y + 30 + bob + w2);
+    ctx.lineTo(cx - 42 * s, this.y + 39 + bob + w2);
+    ctx.quadraticCurveTo(cx - 26 * s, this.y + 31 + bob + w1, cx - 10 * s, this.y + 36 + bob);
+    ctx.closePath();
+    ctx.fillStyle = '#ef4444';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#111827';
+    ctx.stroke();
+    ctx.restore();
 
-    this.px(2 + stride * 8, 58 - airOffset * 3, 10, 26, '#f8fafc');
-    this.px(1 + stride * 8, 82 - airOffset * 3, 12, 8, '#b91c1c');
+    // Pierna trasera y bota
+    this.shape(-14 - stride * 8, 60 + airOffset * 4, 11, 22, '#f8fafc', '#111827', 5, 3);
+    this.shape(-16 - stride * 8, 78 + airOffset * 4, 15, 13, '#b91c1c', '#111827', 5, 3);
 
-    // Torso con gi blanco y fajín rojo/dorado
-    this.px(-13, 34 + bob, 26, 26, '#f8fafc');
-    this.px(-13, 52 + bob, 26, 6, '#dc2626');
-    this.px(-4, 52 + bob, 8, 6, '#facc15');
+    // Pierna delantera y bota
+    this.shape(3 + stride * 8, 60 - airOffset * 3, 11, 22, '#f8fafc', '#111827', 5, 3);
+    this.shape(2 + stride * 8, 78 - airOffset * 3, 15, 13, '#dc2626', '#111827', 5, 3);
 
-    // Cabeza grande estilizada tipo Brawlhalla
-    this.px(-15, 6 + bob, 30, 28, '#fdba74');
+    // Torso compacto estilo brawler con cinturón dorado
+    this.shape(-15, 36 + bob, 30, 27, '#f8fafc', '#111827', 8, 3);
+    this.shape(-15, 55 + bob, 30, 7, '#dc2626', '#111827', 3, 2.5);
+    this.shape(-5, 54 + bob, 10, 9, '#facc15', '#111827', 3, 2.5);
+
+    // Cabeza grande expresiva tipo Brawlhalla
+    this.shape(-19, 4 + bob, 38, 34, '#fdba74', '#111827', 14, 3.2);
+
+    // Cabello con picos estilizados
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - 20 * s, this.y + 14 + bob);
+    ctx.lineTo(cx - 26 * s, this.y + 3 + bob);
+    ctx.lineTo(cx - 14 * s, this.y + 6 + bob);
+    ctx.lineTo(cx - 10 * s, this.y - 5 + bob);
+    ctx.lineTo(cx + 2 * s, this.y + 2 + bob);
+    ctx.lineTo(cx + 14 * s, this.y - 4 + bob);
+    ctx.lineTo(cx + 21 * s, this.y + 10 + bob);
+    ctx.quadraticCurveTo(cx + 8 * s, this.y + 14 + bob, cx - 20 * s, this.y + 14 + bob);
+    ctx.closePath();
+    ctx.fillStyle = '#1f2937';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#111827';
+    ctx.stroke();
+    ctx.restore();
+
     // Banda en la frente
-    this.px(-16, 12 + bob, 32, 6, '#ef4444');
-    // Cabello puntiagudo oscuro
-    this.px(-16, 0 + bob, 32, 12, '#18181b');
-    this.px(-20, 4 + bob, 8, 8, '#27272a');
-    this.px(12, 3 + bob, 8, 8, '#27272a');
-    // Ojos expresivos
-    this.px(4, 19 + bob, 8, 6, '#18181b');
-    this.px(6, 20 + bob, 4, 3, '#ffffff');
-    this.px(-8, 19 + bob, 5, 5, '#18181b');
+    this.shape(-18, 12 + bob, 36, 6, '#ef4444', '#111827', 3, 2.5);
 
-    // Brazo y guante dorado (se estira al golpear)
+    // Ojos grandes de caricatura y ceja resuelta
+    this.shape(4, 20 + bob, 9, 9, '#ffffff', '#111827', 4, 2.5);
+    this.shape(7, 22 + bob, 5, 5, '#111827', null, 2.5, 0);
+    this.shape(-8, 21 + bob, 7, 7, '#ffffff', '#111827', 3, 2);
+    this.shape(-6, 23 + bob, 4, 4, '#111827', null, 2, 0);
+
+    // Brazo y guante ígneo
     if (this.isAttacking) {
-      this.px(10, 32 + bob, 34, 12, '#fdba74');
-      this.px(38, 28 + bob, 18, 18, '#facc15');
-      // Ráfaga de fuego en el puño
-      this.px(44, 24 + bob, 22, 24, 'rgba(249, 115, 22, 0.85)');
-      this.px(52, 28 + bob, 16, 16, '#fef08a');
+      this.shape(10, 34 + bob, 32, 13, '#fdba74', '#111827', 6, 3);
+      this.shape(36, 29 + bob, 21, 21, '#facc15', '#111827', 8, 3);
+
+      // Arco de llama estilizado
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx + 54 * s, this.y + 20 + bob);
+      ctx.quadraticCurveTo(cx + 76 * s, this.y + 39 + bob, cx + 54 * s, this.y + 58 + bob);
+      ctx.quadraticCurveTo(cx + 62 * s, this.y + 39 + bob, cx + 54 * s, this.y + 20 + bob);
+      ctx.closePath();
+      ctx.fillStyle = '#f97316';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+      ctx.restore();
     } else {
-      this.px(6, 38 + bob - stride * 4, 14, 10, '#fdba74');
-      this.px(16, 36 + bob - stride * 4, 12, 12, '#facc15');
+      this.shape(7, 40 + bob - stride * 4, 14, 11, '#fdba74', '#111827', 5, 2.8);
+      this.shape(16, 37 + bob - stride * 4, 15, 15, '#facc15', '#111827', 6, 3);
     }
   }
 
   drawKage(bob, stride, airOffset) {
-    // Bufanda violeta larga tipo ninja de brawlhalla
     const w1 = Math.sin(this.scarfWave) * 6;
     const w2 = Math.cos(this.scarfWave + 1.2) * 8;
-    this.px(-28, 20 + bob + w1 * 0.5, 16, 7, '#7c3aed');
-    this.px(-42, 23 + bob + w2 * 0.7, 16, 6, '#6d28d9');
+    const cx = this.x + this.width / 2;
+    const s = this.facing;
 
-    // Piernas estilizadas
-    this.px(-12 - stride * 9, 58 + airOffset * 4, 10, 26, '#1e293b');
-    this.px(-13 - stride * 9, 82 + airOffset * 4, 12, 8, '#09090b');
+    // Bufanda violeta larga con movimiento fluido
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - 10 * s, this.y + 28 + bob);
+    ctx.quadraticCurveTo(cx - 32 * s, this.y + 18 + bob + w1, cx - 50 * s, this.y + 28 + bob + w2);
+    ctx.lineTo(cx - 48 * s, this.y + 38 + bob + w2);
+    ctx.quadraticCurveTo(cx - 30 * s, this.y + 29 + bob + w1, cx - 10 * s, this.y + 36 + bob);
+    ctx.closePath();
+    ctx.fillStyle = '#8b5cf6';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#111827';
+    ctx.stroke();
+    ctx.restore();
 
-    this.px(2 + stride * 9, 58 - airOffset * 3, 10, 26, '#1e293b');
-    this.px(1 + stride * 9, 82 - airOffset * 3, 12, 8, '#09090b');
+    // Piernas estilizadas con botas oscuras
+    this.shape(-14 - stride * 9, 60 + airOffset * 4, 11, 22, '#1e293b', '#111827', 5, 3);
+    this.shape(-16 - stride * 9, 78 + airOffset * 4, 15, 13, '#0f172a', '#111827', 5, 3);
 
-    // Torso con armadura oscura y acento azul cobalto
-    this.px(-13, 34 + bob, 26, 26, '#1e293b');
-    this.px(-10, 38 + bob, 20, 10, '#2563eb');
-    this.px(-13, 53 + bob, 26, 5, '#09090b');
+    this.shape(3 + stride * 9, 60 - airOffset * 3, 11, 22, '#1e293b', '#111827', 5, 3);
+    this.shape(2 + stride * 9, 78 - airOffset * 3, 15, 13, '#1d4ed8', '#111827', 5, 3);
 
-    // Cabeza con capucha y visor cian brillante
-    this.px(-15, 6 + bob, 30, 28, '#1d4ed8');
-    this.px(-18, 2 + bob, 10, 10, '#2563eb');
-    this.px(8, 3 + bob, 8, 8, '#2563eb');
-    // Visor iluminado
-    this.px(-4, 17 + bob, 19, 8, '#0891b2');
-    this.px(1, 19 + bob, 13, 4, '#22d3ee');
+    // Torso con armadura azul cobalto y negro
+    this.shape(-15, 36 + bob, 30, 27, '#1e293b', '#111827', 8, 3);
+    this.shape(-12, 39 + bob, 24, 12, '#2563eb', '#111827', 5, 2.5);
+    this.shape(-15, 55 + bob, 30, 7, '#09090b', '#111827', 3, 2.5);
 
-    // Brazo y tajo de hoja energética
+    // Cabeza grande con capucha y picos laterales
+    this.shape(-19, 4 + bob, 38, 34, '#2563eb', '#111827', 14, 3.2);
+    this.shape(-25, 4 + bob, 11, 11, '#1d4ed8', '#111827', 5, 2.8);
+    this.shape(14, 5 + bob, 10, 10, '#1d4ed8', '#111827', 5, 2.8);
+
+    // Visor cian brillante estilo Brawlhalla
+    this.shape(-4, 18 + bob, 22, 10, '#0891b2', '#111827', 5, 2.5);
+    this.shape(1, 20 + bob, 15, 5, '#22d3ee', null, 3, 0);
+
+    // Ataque con hoja / medialuna energética cian
     if (this.isAttacking) {
-      this.px(10, 32 + bob, 26, 10, '#1e293b');
-      // Hoja / arco de energía cian
-      this.px(32, 18 + bob, 8, 36, '#e2e8f0');
-      this.px(38, 12 + bob, 24, 48, 'rgba(34, 211, 238, 0.75)');
-      this.px(46, 20 + bob, 14, 32, '#ecfeff');
+      this.shape(10, 34 + bob, 28, 12, '#1e293b', '#111827', 6, 3);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx + 34 * s, this.y + 38 + bob, 32, -0.75, 0.75, s === -1);
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx + 34 * s, this.y + 38 + bob, 32, -0.65, 0.65, s === -1);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.restore();
     } else {
-      this.px(6, 38 + bob + stride * 3, 14, 9, '#1e293b');
-      this.px(16, 34 + bob + stride * 3, 6, 16, '#94a3b8');
+      this.shape(7, 40 + bob + stride * 3, 14, 10, '#1e293b', '#111827', 5, 2.8);
+      this.shape(17, 35 + bob + stride * 3, 8, 16, '#94a3b8', '#111827', 3, 2.5);
     }
   }
 
   draw() {
-    // Sombra bajo los pies
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-    ctx.fillRect(Math.round(this.x + 3), GROUND_Y - 2, this.width - 6, 6);
+    // Sombra ovalada bajo el luchador
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(this.x + this.width / 2, GROUND_Y + 1, this.width * 0.52, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+    ctx.fill();
+    ctx.restore();
 
     const isMoving = Math.abs(this.vx) > 0.6;
     const isAir = this.y + this.height < GROUND_Y;
-    const bob = !isMoving && !isAir ? Math.round(Math.sin(this.animCycle) * 2.5) : 0;
+    const bob = !isMoving && !isAir ? Math.sin(this.animCycle) * 2.5 : 0;
     const stride = isMoving && !isAir ? Math.sin(this.animCycle * 1.4) : 0;
     const airOffset = isAir ? Math.sign(this.vy || -1) : 0;
 
@@ -420,17 +514,21 @@ class Fighter {
       this.drawKage(bob, stride, airOffset);
     }
 
-    // Flash blanco al recibir impacto
+    // Destello blanco al recibir daño
     if (this.hurtFlash > 0 && this.hurtFlash % 2 === 0) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.fillRect(this.x - 4, this.y, this.width + 8, this.height);
+      this.shape(-18, 4, 36, 86, 'rgba(255, 255, 255, 0.55)', null, 10, 0);
     }
 
-    // Nombre sobre el luchador
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 11px monospace';
+    // Etiqueta con nombre arriba
+    ctx.save();
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(this.name, this.x + this.width / 2, this.y - 6);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#090d16';
+    ctx.strokeText(this.name, this.x + this.width / 2, this.y - 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(this.name, this.x + this.width / 2, this.y - 8);
+    ctx.restore();
   }
 }
 
@@ -529,7 +627,6 @@ function boxesOverlap(a, b) {
   );
 }
 
-// Knockback escalado estilo Brawlhalla (más empuje cuando el rival tiene poca vida)
 function checkAttackHit(attacker, defender) {
   if (!attacker.canDealDamage || gameOver) return;
   if (boxesOverlap(attacker.getAttackBox(), defender.getBodyBox())) {
@@ -547,7 +644,7 @@ function checkAttackHit(attacker, defender) {
     hitstopFrames = 3;
 
     const sparkColor = attacker.archetype === 'ignis' ? '#f97316' : '#22d3ee';
-    spawnHitParticles(defender.x + defender.width / 2, defender.y + 38, sparkColor);
+    spawnHitParticles(defender.x + defender.width / 2, defender.y + 42, sparkColor);
     updateHealthUI();
 
     if (role === 'host' && conn && conn.open) {
@@ -638,20 +735,24 @@ function applyFighterMovement(fighter, useArrowKeys) {
 }
 
 function drawArenaFloor() {
-  // Plataforma flotante tipo arena Brawlhalla
+  ctx.save();
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
 
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(24, GROUND_Y, canvas.width - 48, 5);
-
+  // Plataforma estilizada con borde brillante y base sólida
+  ctx.beginPath();
+  ctx.roundRect(24, GROUND_Y, canvas.width - 48, 28, 8);
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(24, GROUND_Y + 5, canvas.width - 48, 22);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#38bdf8';
+  ctx.stroke();
 
-  ctx.fillStyle = '#020617';
-  for (let x = 36; x < canvas.width - 48; x += 40) {
-    ctx.fillRect(x, GROUND_Y + 10, 20, 10);
-  }
+  ctx.beginPath();
+  ctx.roundRect(24, GROUND_Y, canvas.width - 48, 7, 4);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fill();
+  ctx.restore();
 }
 
 // --- BUCLE PRINCIPAL ---
