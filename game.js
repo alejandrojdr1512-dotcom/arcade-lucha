@@ -3,6 +3,7 @@ const ctx = canvas.getContext('2d');
 
 const GRAVITY = 0.7;
 const GROUND_Y = 300;
+const DAMAGE_PER_HIT = 12;
 let gameOver = false;
 let timer = 60;
 let timerInterval;
@@ -74,21 +75,17 @@ function setupConnection() {
     if (!data) return;
 
     if (data.type === 'sync') {
-      // Actualiza al luchador rival con los datos del otro jugador
       const remote = role === 'host' ? p2 : p1;
       remote.x = data.fighter.x;
       remote.y = data.fighter.y;
-      remote.vx = data.fighter.vx;
-      remote.vy = data.fighter.vy;
       remote.facing = data.fighter.facing;
-      remote.health = data.fighter.health;
       if (data.fighter.attackTriggered) {
         remote.forceAttackVisual();
       }
-      updateHealthUI();
-      if (remote.health <= 0 && !gameOver) {
-        endGame();
-      }
+    } else if (data.type === 'hit') {
+      // El rival reporta que su golpe conectó con tu luchador
+      const me = getControlledFighter();
+      applyDamage(me, data.damage, data.knockbackVx, false);
     } else if (data.type === 'timer' && role === 'guest') {
       timer = data.timer;
       document.getElementById('timer').textContent = timer;
@@ -111,6 +108,7 @@ class Fighter {
     this.height = 90;
     this.vx = 0;
     this.vy = 0;
+    this.knockbackTimer = 0;
     this.color = color;
     this.facing = facing;
     this.health = 100;
@@ -127,10 +125,10 @@ class Fighter {
     setTimeout(() => {
       this.isAttacking = false;
       this.canDealDamage = false;
-    }, 150);
+    }, 160);
     setTimeout(() => {
       this.attackCooldown = false;
-    }, 400);
+    }, 380);
     return true;
   }
 
@@ -138,7 +136,7 @@ class Fighter {
     this.isAttacking = true;
     setTimeout(() => {
       this.isAttacking = false;
-    }, 150);
+    }, 160);
   }
 
   getAttackBox() {
@@ -151,6 +149,10 @@ class Fighter {
   }
 
   update() {
+    if (this.knockbackTimer > 0) {
+      this.knockbackTimer--;
+    }
+
     this.x += this.vx;
     this.y += this.vy;
 
@@ -257,17 +259,33 @@ function sendMyState(attackTriggered = false) {
     fighter: {
       x: me.x,
       y: me.y,
-      vx: me.vx,
-      vy: me.vy,
       facing: me.facing,
-      health: me.health,
       attackTriggered,
     },
   });
 }
 
+function applyDamage(defender, amount, knockbackVx, notifyRemoteIfOnline = true) {
+  defender.health = Math.max(0, defender.health - amount);
+  defender.vx = knockbackVx;
+  defender.knockbackTimer = 8;
+  updateHealthUI();
+
+  if (notifyRemoteIfOnline && (role === 'host' || role === 'guest') && conn && conn.open) {
+    conn.send({
+      type: 'hit',
+      damage: amount,
+      knockbackVx,
+    });
+  }
+
+  if (defender.health <= 0) {
+    endGame();
+  }
+}
+
 function checkHit(attacker, defender) {
-  if (!attacker.canDealDamage) return;
+  if (!attacker.canDealDamage || gameOver) return;
   const box = attacker.getAttackBox();
   const hit =
     box.x < defender.x + defender.width &&
@@ -277,31 +295,9 @@ function checkHit(attacker, defender) {
 
   if (hit) {
     attacker.canDealDamage = false;
-    defender.health = Math.max(0, defender.health - 12);
-    defender.vx = attacker.facing * 8;
-    updateHealthUI();
-
-    // Si golpeamos al rival online, enviamos su nueva vida para que lo vea en su pantalla
-    if ((role === 'host' && defender === p2) || (role === 'guest' && defender === p1)) {
-      if (conn && conn.open) {
-        conn.send({
-          type: 'sync',
-          fighter: {
-            x: defender.x,
-            y: defender.y,
-            vx: defender.vx,
-            vy: defender.vy,
-            facing: defender.facing,
-            health: defender.health,
-            attackTriggered: false,
-          },
-        });
-      }
-    }
-
-    if (defender.health <= 0) {
-      endGame();
-    }
+    const isRemoteDefender =
+      (role === 'host' && defender === p2) || (role === 'guest' && defender === p1);
+    applyDamage(defender, DAMAGE_PER_HIT, attacker.facing * 9, isRemoteDefender);
   }
 }
 
@@ -332,8 +328,8 @@ function resetGame(notifyPeer = true) {
   document.getElementById('timer').textContent = timer;
   document.getElementById('overlay').classList.add('hidden');
 
-  p1.x = p1.startX; p1.y = GROUND_Y - p1.height; p1.health = 100; p1.vx = 0; p1.vy = 0;
-  p2.x = p2.startX; p2.y = GROUND_Y - p2.height; p2.health = 100; p2.vx = 0; p2.vy = 0;
+  p1.x = p1.startX; p1.y = GROUND_Y - p1.height; p1.health = 100; p1.vx = 0; p1.vy = 0; p1.knockbackTimer = 0;
+  p2.x = p2.startX; p2.y = GROUND_Y - p2.height; p2.health = 100; p2.vx = 0; p2.vy = 0; p2.knockbackTimer = 0;
   updateHealthUI();
 
   clearInterval(timerInterval);
@@ -357,6 +353,8 @@ function resetGame(notifyPeer = true) {
 document.getElementById('restart-btn').onclick = () => resetGame(true);
 
 function applyFighterMovement(fighter, useArrowKeys) {
+  if (fighter.knockbackTimer > 0) return;
+
   fighter.vx = 0;
   const left = keys.touchLeft || keys['KeyA'] || (useArrowKeys && keys['ArrowLeft']);
   const right = keys.touchRight || keys['KeyD'] || (useArrowKeys && keys['ArrowRight']);
@@ -384,30 +382,19 @@ function loop() {
 
   if (!gameOver) {
     if (role === 'local') {
-      // P1 con WASD / táctil, P2 con flechas
-      p1.vx = 0;
-      if (keys.touchLeft || keys['KeyA']) { p1.vx = -5; p1.facing = -1; }
-      if (keys.touchRight || keys['KeyD']) { p1.vx = 5; p1.facing = 1; }
-      if ((keys.touchJump || keys['KeyW']) && p1.y + p1.height >= GROUND_Y) p1.vy = -14;
-
-      p2.vx = 0;
-      if (keys['ArrowLeft']) { p2.vx = -5; p2.facing = -1; }
-      if (keys['ArrowRight']) { p2.vx = 5; p2.facing = 1; }
-      if (keys['ArrowUp'] && p2.y + p2.height >= GROUND_Y) p2.vy = -14;
-
+      applyFighterMovement(p1, false);
+      applyFighterMovement(p2, true);
       p1.update();
       p2.update();
       checkHit(p1, p2);
       checkHit(p2, p1);
     } else if (role === 'host') {
-      // Tú controlas P1 y ves a P2 moverse por red
       applyFighterMovement(p1, false);
       p1.update();
       p2.update();
       checkHit(p1, p2);
       sendMyState(false);
     } else if (role === 'guest') {
-      // Tú controlas P2 y ves a P1 moverse por red
       applyFighterMovement(p2, true);
       p2.update();
       p1.update();
