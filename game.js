@@ -7,6 +7,7 @@ const DAMAGE_PER_HIT = 12;
 let gameOver = false;
 let timer = 60;
 let timerInterval;
+let lastSyncTime = 0;
 
 // --- MULTIJUGADOR P2P (PeerJS) ---
 let peer = new Peer();
@@ -21,7 +22,7 @@ peer.on('open', (id) => {
 
 peer.on('error', (err) => {
   console.error('Peer error:', err);
-  statusEl.textContent = '⚠️ Error de conexión P2P. Revisa tu red o recarga la página.';
+  statusEl.textContent = '⚠️ Error de conexión P2P. Revisa tu red o recarga.';
 });
 
 document.getElementById('copy-btn').onclick = () => {
@@ -32,15 +33,15 @@ document.getElementById('copy-btn').onclick = () => {
   setTimeout(() => (document.getElementById('copy-btn').textContent = 'Copiar'), 1500);
 };
 
-// Cuando un amigo se conecta a ti (tú eres Host -> controlas P1 Rojo)
+// Tú creas la sala -> controlas P1 (Rojo)
 peer.on('connection', (connection) => {
   conn = connection;
   role = 'host';
-  statusEl.textContent = '⏳ Estableciendo enlace con Jugador 2...';
+  statusEl.textContent = '⏳ Amigo conectándose...';
   setupConnection();
 });
 
-// Cuando tú te conectas a un amigo (tú eres Guest -> controlas P2 Azul)
+// Tú te unes a un amigo -> controlas P2 (Azul)
 document.getElementById('connect-btn').onclick = () => {
   const targetId = document.getElementById('peer-id-input').value.trim();
   if (!targetId) return;
@@ -54,10 +55,14 @@ function setupConnection() {
   conn.on('open', () => {
     statusEl.textContent =
       role === 'host'
-        ? '🟢 Conectado — Tú eres Jugador 1 (Rojo)'
-        : '🟢 Conectado — Tú eres Jugador 2 (Azul)';
+        ? '🟢 Conectado — Tú eres P1 (Rojo) | Tu amigo es P2 (Azul)'
+        : '🟢 Conectado — Tú eres P2 (Azul) | Tu amigo es P1 (Rojo)';
+
     if (role === 'host') {
       resetGame(true);
+    } else {
+      // Guest avisa que está listo y pide reinicio sincronizado si el host ya empezó
+      conn.send({ type: 'hello' });
     }
   });
 
@@ -68,24 +73,48 @@ function setupConnection() {
 
   conn.on('error', (err) => {
     console.error('Conn error:', err);
-    statusEl.textContent = '⚠️ Falló el enlace directo entre dispositivos.';
+    statusEl.textContent = '⚠️ Falló la conexión directa entre dispositivos.';
   });
 
   conn.on('data', (data) => {
     if (!data) return;
 
-    if (data.type === 'sync') {
+    if (data.type === 'hello' && role === 'host') {
+      resetGame(true);
+    } else if (data.type === 'sync') {
       const remote = role === 'host' ? p2 : p1;
-      remote.x = data.fighter.x;
-      remote.y = data.fighter.y;
-      remote.facing = data.fighter.facing;
-      if (data.fighter.attackTriggered) {
-        remote.forceAttackVisual();
-      }
-    } else if (data.type === 'hit') {
-      // El rival reporta que su golpe conectó con tu luchador
       const me = getControlledFighter();
-      applyDamage(me, data.damage, data.knockbackVx, false);
+
+      remote.x = data.x;
+      remote.y = data.y;
+      remote.facing = data.facing;
+
+      if (data.attack) {
+        remote.forceAttackVisual();
+        // Evaluamos si el ataque del rival golpea a MI luchador
+        if (!gameOver && boxesOverlap(remote.getAttackBox(), me.getBodyBox())) {
+          takeDamage(me, DAMAGE_PER_HIT, remote.facing * 9);
+          // Avisamos al atacante que su golpe conectó
+          if (conn && conn.open) {
+            conn.send({ type: 'hit_confirmed', newHealth: me.health });
+          }
+        }
+      }
+    } else if (data.type === 'hit_confirmed') {
+      // El rival confirma su nueva vida tras recibir nuestro golpe
+      const remote = role === 'host' ? p2 : p1;
+      remote.health = data.newHealth;
+      updateHealthUI();
+      if (remote.health <= 0 && !gameOver) {
+        endGame();
+      }
+    } else if (data.type === 'health_update') {
+      const remote = role === 'host' ? p2 : p1;
+      remote.health = data.health;
+      updateHealthUI();
+      if (remote.health <= 0 && !gameOver) {
+        endGame();
+      }
     } else if (data.type === 'timer' && role === 'guest') {
       timer = data.timer;
       document.getElementById('timer').textContent = timer;
@@ -117,6 +146,24 @@ class Fighter {
     this.attackCooldown = false;
   }
 
+  getBodyBox() {
+    return {
+      x: this.x,
+      y: this.y,
+      width: this.width,
+      height: this.height,
+    };
+  }
+
+  getAttackBox() {
+    return {
+      x: this.facing === 1 ? this.x + this.width : this.x - 55,
+      y: this.y + 20,
+      width: 55,
+      height: 25,
+    };
+  }
+
   attack() {
     if (this.attackCooldown || gameOver) return false;
     this.isAttacking = true;
@@ -137,15 +184,6 @@ class Fighter {
     setTimeout(() => {
       this.isAttacking = false;
     }, 160);
-  }
-
-  getAttackBox() {
-    return {
-      x: this.facing === 1 ? this.x + this.width : this.x - 55,
-      y: this.y + 20,
-      width: 55,
-      height: 25,
-    };
   }
 
   update() {
@@ -198,7 +236,7 @@ function handleAttackInput() {
   const me = getControlledFighter();
   const started = me.attack();
   if (started && (role === 'host' || role === 'guest')) {
-    sendMyState(true);
+    sendSync(true);
   }
 }
 
@@ -251,53 +289,42 @@ bindTouchButton('btn-right', 'right');
 bindTouchButton('btn-jump', 'jump');
 bindTouchButton('btn-attack', 'attack');
 
-function sendMyState(attackTriggered = false) {
+function sendSync(attack = false) {
   if (!conn || !conn.open) return;
   const me = getControlledFighter();
   conn.send({
     type: 'sync',
-    fighter: {
-      x: me.x,
-      y: me.y,
-      facing: me.facing,
-      attackTriggered,
-    },
+    x: me.x,
+    y: me.y,
+    facing: me.facing,
+    attack,
   });
 }
 
-function applyDamage(defender, amount, knockbackVx, notifyRemoteIfOnline = true) {
+function boxesOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function takeDamage(defender, amount, knockbackVx) {
   defender.health = Math.max(0, defender.health - amount);
   defender.vx = knockbackVx;
   defender.knockbackTimer = 8;
   updateHealthUI();
-
-  if (notifyRemoteIfOnline && (role === 'host' || role === 'guest') && conn && conn.open) {
-    conn.send({
-      type: 'hit',
-      damage: amount,
-      knockbackVx,
-    });
-  }
-
   if (defender.health <= 0) {
     endGame();
   }
 }
 
-function checkHit(attacker, defender) {
+function checkLocalHit(attacker, defender) {
   if (!attacker.canDealDamage || gameOver) return;
-  const box = attacker.getAttackBox();
-  const hit =
-    box.x < defender.x + defender.width &&
-    box.x + box.width > defender.x &&
-    box.y < defender.y + defender.height &&
-    box.y + box.height > defender.y;
-
-  if (hit) {
+  if (boxesOverlap(attacker.getAttackBox(), defender.getBodyBox())) {
     attacker.canDealDamage = false;
-    const isRemoteDefender =
-      (role === 'host' && defender === p2) || (role === 'guest' && defender === p1);
-    applyDamage(defender, DAMAGE_PER_HIT, attacker.facing * 9, isRemoteDefender);
+    takeDamage(defender, DAMAGE_PER_HIT, attacker.facing * 9);
   }
 }
 
@@ -374,7 +401,7 @@ function applyFighterMovement(fighter, useArrowKeys) {
 }
 
 // --- BUCLE PRINCIPAL ---
-function loop() {
+function loop(now = 0) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = '#0f172a';
@@ -386,20 +413,27 @@ function loop() {
       applyFighterMovement(p2, true);
       p1.update();
       p2.update();
-      checkHit(p1, p2);
-      checkHit(p2, p1);
-    } else if (role === 'host') {
-      applyFighterMovement(p1, false);
-      p1.update();
-      p2.update();
-      checkHit(p1, p2);
-      sendMyState(false);
-    } else if (role === 'guest') {
-      applyFighterMovement(p2, true);
-      p2.update();
-      p1.update();
-      checkHit(p2, p1);
-      sendMyState(false);
+      checkLocalHit(p1, p2);
+      checkLocalHit(p2, p1);
+    } else {
+      const me = getControlledFighter();
+      const remote = role === 'host' ? p2 : p1;
+
+      applyFighterMovement(me, role === 'guest');
+      me.update();
+      // Solo aplicamos gravedad/suelo al rival si está en el aire, sin pisar su X
+      if (remote.y + remote.height < GROUND_Y) {
+        remote.y += remote.vy;
+        remote.vy += GRAVITY;
+      } else {
+        remote.vy = 0;
+        remote.y = GROUND_Y - remote.height;
+      }
+
+      if (now - lastSyncTime >= 45) {
+        lastSyncTime = now;
+        sendSync(false);
+      }
     }
   }
 
@@ -409,4 +443,4 @@ function loop() {
 }
 
 resetGame(false);
-loop();
+requestAnimationFrame(loop);
