@@ -4,19 +4,20 @@ const ctx = canvas.getContext('2d');
 const GRAVITY = 0.7;
 const GROUND_Y = 300;
 const DAMAGE_PER_HIT = 12;
+const FIXED_ROOM_ID = '123';
+
 let gameOver = false;
 let timer = 60;
 let timerInterval;
 let lastSyncTime = 0;
 let rxCount = 0;
 
-// --- MULTIJUGADOR P2P (PeerJS con STUN/TURN para móviles y NAT estricto) ---
-const peer = new Peer({
+// --- MULTIJUGADOR P2P (PeerJS con ID fijo '123' para pruebas) ---
+const ICE_CONFIG = {
   config: {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
       {
         urls: 'turn:openrelay.metered.ca:80',
         username: 'openrelayproject',
@@ -29,22 +30,53 @@ const peer = new Peer({
       },
     ],
   },
-});
+};
 
+let peer = null;
 let conn = null;
 let role = 'local'; // 'local', 'host' (P1 Rojo), 'guest' (P2 Azul)
 let handshakeInterval = null;
 
 const statusEl = document.getElementById('status');
 
-peer.on('open', (id) => {
-  document.getElementById('my-id').textContent = id;
-});
+function initPeer(preferredId) {
+  if (peer) {
+    try { peer.destroy(); } catch (_) {}
+  }
 
-peer.on('error', (err) => {
-  console.error('Peer error:', err);
-  statusEl.textContent = '⚠️ Error P2P: ' + err.type + '. Recarga e intenta de nuevo.';
-});
+  peer = preferredId ? new Peer(preferredId, ICE_CONFIG) : new Peer(ICE_CONFIG);
+
+  peer.on('open', (id) => {
+    document.getElementById('my-id').textContent = id;
+    if (id === FIXED_ROOM_ID) {
+      statusEl.textContent = 'Sala lista con ID 123. Esperando que el Jugador 2 se una...';
+    }
+  });
+
+  peer.on('error', (err) => {
+    console.warn('Peer error:', err.type);
+    if (err.type === 'unavailable-id' && preferredId === FIXED_ROOM_ID) {
+      // Si '123' ya está tomado (por ejemplo por la primera pestaña/Host), este cliente toma ID automático para unirse
+      initPeer(null);
+      statusEl.textContent = 'El ID 123 ya está activo como Host. Escribe 123 y pulsa Unirse.';
+    } else {
+      statusEl.textContent = '⚠️ Error P2P: ' + err.type;
+    }
+  });
+
+  // Host: recibe conexión (controla P1 Rojo)
+  peer.on('connection', (connection) => {
+    if (conn && conn.open) conn.close();
+    conn = connection;
+    role = 'host';
+    rxCount = 0;
+    statusEl.textContent = '⏳ Jugador 2 entrando a la sala...';
+    setupConnection();
+  });
+}
+
+// Intentar tomar '123' al cargar (el segundo jugador pasará automáticamente a ID libre para unirse a '123')
+initPeer(FIXED_ROOM_ID);
 
 document.getElementById('copy-btn').onclick = () => {
   const id = document.getElementById('my-id').textContent;
@@ -54,24 +86,17 @@ document.getElementById('copy-btn').onclick = () => {
   setTimeout(() => (document.getElementById('copy-btn').textContent = 'Copiar'), 1500);
 };
 
-// Host: recibe conexión (controla P1 Rojo)
-peer.on('connection', (connection) => {
-  if (conn && conn.open) conn.close();
-  conn = connection;
-  role = 'host';
-  rxCount = 0;
-  statusEl.textContent = '⏳ Jugador 2 entrando a la sala...';
-  setupConnection();
-});
-
-// Guest: se une a sala (controla P2 Azul)
+// Guest: se une a la sala (controla P2 Azul)
 document.getElementById('connect-btn').onclick = () => {
-  const targetId = document.getElementById('peer-id-input').value.trim();
-  if (!targetId) return;
+  const targetId = document.getElementById('peer-id-input').value.trim() || FIXED_ROOM_ID;
+  if (peer && peer.id === targetId) {
+    statusEl.textContent = '⚠️ No puedes unirte a tu propio ID. Abre otra pestaña o dispositivo.';
+    return;
+  }
   if (conn && conn.open) conn.close();
   role = 'guest';
   rxCount = 0;
-  statusEl.textContent = '⏳ Conectando con Jugador 1...';
+  statusEl.textContent = '⏳ Conectando a sala ' + targetId + '...';
   conn = peer.connect(targetId, { reliable: false, serialization: 'json' });
   setupConnection();
 };
@@ -81,7 +106,7 @@ function updateConnectionStatus() {
     role === 'host'
       ? '🟢 P1 (Rojo) conectado con P2 (Azul)'
       : '🟢 P2 (Azul) conectado con P1 (Rojo)';
-  statusEl.textContent = `${roleLabel} · Paquetes recibidos: ${rxCount}`;
+  statusEl.textContent = `${roleLabel} · Paquetes: ${rxCount}`;
 }
 
 function setupConnection() {
@@ -92,7 +117,6 @@ function setupConnection() {
     if (role === 'host') {
       resetGame(true);
     } else {
-      // Guest envía saludo periódico hasta recibir confirmación del Host
       handshakeInterval = setInterval(() => {
         if (conn && conn.open && rxCount === 0) {
           conn.send({ type: 'hello' });
@@ -125,24 +149,33 @@ function setupConnection() {
     if (data.type === 'hello' && role === 'host') {
       resetGame(true);
     } else if (data.type === 'sync') {
-      const remote = role === 'host' ? p2 : p1;
-      remote.x = data.x;
-      remote.y = data.y;
-      remote.facing = data.facing;
-      if (data.attack) {
-        remote.forceAttackVisual();
-      }
-    } else if (data.type === 'take_damage') {
-      const me = getControlledFighter();
-      if (!gameOver) {
-        me.health = Math.max(0, data.newHealth);
-        me.vx = data.knockbackVx;
-        me.knockbackTimer = 8;
+      if (role === 'host') {
+        // Host recibe posición y ataque de P2
+        p2.x = data.x;
+        p2.y = data.y;
+        p2.facing = data.facing;
+        if (data.attack) {
+          p2.attack();
+        }
+      } else if (role === 'guest') {
+        // Guest recibe posición de P1 y las vidas oficiales calculadas por el Host
+        p1.x = data.x;
+        p1.y = data.y;
+        p1.facing = data.facing;
+        if (data.attack) {
+          p1.forceAttackVisual();
+        }
+        if (typeof data.p1Health === 'number') p1.health = data.p1Health;
+        if (typeof data.p2Health === 'number') p2.health = data.p2Health;
         updateHealthUI();
-        if (me.health <= 0) {
+
+        if ((p1.health <= 0 || p2.health <= 0) && !gameOver) {
           endGame();
         }
       }
+    } else if (data.type === 'knockback' && role === 'guest') {
+      p2.vx = data.vx;
+      p2.knockbackTimer = 8;
     } else if (data.type === 'timer' && role === 'guest') {
       timer = data.timer;
       document.getElementById('timer').textContent = timer;
@@ -200,7 +233,7 @@ class Fighter {
     setTimeout(() => {
       this.isAttacking = false;
       this.canDealDamage = false;
-    }, 160);
+    }, 180);
     setTimeout(() => {
       this.attackCooldown = false;
     }, 380);
@@ -211,7 +244,7 @@ class Fighter {
     this.isAttacking = true;
     setTimeout(() => {
       this.isAttacking = false;
-    }, 160);
+    }, 180);
   }
 
   update() {
@@ -319,13 +352,20 @@ bindTouchButton('btn-attack', 'attack');
 function sendSync(attack = false) {
   if (!conn || !conn.open) return;
   const me = getControlledFighter();
-  conn.send({
+  const payload = {
     type: 'sync',
     x: me.x,
     y: me.y,
     facing: me.facing,
     attack,
-  });
+  };
+
+  if (role === 'host') {
+    payload.p1Health = p1.health;
+    payload.p2Health = p2.health;
+  }
+
+  conn.send(payload);
 }
 
 function boxesOverlap(a, b) {
@@ -337,6 +377,7 @@ function boxesOverlap(a, b) {
   );
 }
 
+// Evaluado en local o por el Host como árbitro oficial de ambos luchadores
 function checkAttackHit(attacker, defender) {
   if (!attacker.canDealDamage || gameOver) return;
   if (boxesOverlap(attacker.getAttackBox(), defender.getBodyBox())) {
@@ -347,12 +388,11 @@ function checkAttackHit(attacker, defender) {
     defender.knockbackTimer = 8;
     updateHealthUI();
 
-    if ((role === 'host' || role === 'guest') && conn && conn.open) {
-      conn.send({
-        type: 'take_damage',
-        newHealth: defender.health,
-        knockbackVx: kb,
-      });
+    if (role === 'host' && conn && conn.open) {
+      if (defender === p2) {
+        conn.send({ type: 'knockback', vx: kb });
+      }
+      sendSync(false);
     }
 
     if (defender.health <= 0) {
@@ -448,13 +488,20 @@ function loop(now = 0) {
       p2.update();
       checkAttackHit(p1, p2);
       checkAttackHit(p2, p1);
-    } else {
-      const me = getControlledFighter();
-      const remote = role === 'host' ? p2 : p1;
+    } else if (role === 'host') {
+      applyFighterMovement(p1, false);
+      p1.update();
+      // Host evalúa tanto el golpe de P1 como el golpe de P2
+      checkAttackHit(p1, p2);
+      checkAttackHit(p2, p1);
 
-      applyFighterMovement(me, role === 'guest');
-      me.update();
-      checkAttackHit(me, remote);
+      if (now - lastSyncTime >= 40) {
+        lastSyncTime = now;
+        sendSync(false);
+      }
+    } else if (role === 'guest') {
+      applyFighterMovement(p2, true);
+      p2.update();
 
       if (now - lastSyncTime >= 40) {
         lastSyncTime = now;
